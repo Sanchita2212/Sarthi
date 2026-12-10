@@ -16,7 +16,7 @@ import { normalizeSession, validateSessionPayload, findSessionConflicts, validat
 import { validateCommunicationDraft, transitionCommunicationDraft } from '../domain/communicationDrafts.js';
 
 export const T = {
-  SAVE_ATTENDANCE: 'SAVE_ATTENDANCE', TOGGLE_DROPPED: 'TOGGLE_DROPPED', ADD_NOTE: 'ADD_NOTE', ADD_BENEFICIARY: 'ADD_BENEFICIARY', ASSIGN_MOBILIZER: 'ASSIGN_MOBILIZER',
+  SAVE_ATTENDANCE: 'SAVE_ATTENDANCE', SAVE_FIELD_INQUIRY: 'SAVE_FIELD_INQUIRY', TOGGLE_DROPPED: 'TOGGLE_DROPPED', ADD_NOTE: 'ADD_NOTE', ADD_BENEFICIARY: 'ADD_BENEFICIARY', ASSIGN_MOBILIZER: 'ASSIGN_MOBILIZER',
   ASSIGN_MOBILIZER_TO_COMMUNITY: 'ASSIGN_MOBILIZER_TO_COMMUNITY', REMOVE_MOBILIZER_ASSIGNMENT: 'REMOVE_MOBILIZER_ASSIGNMENT', RECORD_VISIT: 'RECORD_VISIT',
   CREATE_FOLLOWUP: 'CREATE_FOLLOWUP', COMPLETE_FOLLOWUP: 'COMPLETE_FOLLOWUP', RESCHEDULE_FOLLOWUP: 'RESCHEDULE_FOLLOWUP', REASSIGN_FOLLOWUP: 'REASSIGN_FOLLOWUP',
   SAVE_VOICE_LOG: 'SAVE_VOICE_LOG', CREATE_FEEDBACK: 'CREATE_FEEDBACK', UPDATE_FEEDBACK: 'UPDATE_FEEDBACK', RESOLVE_FEEDBACK: 'RESOLVE_FEEDBACK', DELETE_FEEDBACK: 'DELETE_FEEDBACK', RESET_DEMO: 'RESET_DEMO',
@@ -201,6 +201,39 @@ export function reducer(state, { type, payload, now = Date.now() }) {
       rec.audit({ action: 'beneficiary.note_added', entity: 'beneficiary', entityId: payload.id, prev: { note: b0.note || '' }, next: { note: payload.text } });
       rec.event(EVENT.NOTE_ADDED, { entity: 'beneficiary', entityId: payload.id, bid: payload.id });
       rec.snapshot(next, [payload.id], 'note');
+      return rec.commit(next);
+    }
+    case T.SAVE_FIELD_INQUIRY: {
+      const b0 = state.beneficiaries.find((b) => b.id === payload.id);
+      if (!b0) return state;
+      const status = payload.moveToEnrollment ? 'Enrolling' : (payload.status || b0.inqStatus || 'Not Met');
+      const topics = Array.isArray(payload.topics) ? payload.topics : (b0.inqTopics || []);
+      const barrier = payload.barrier ?? b0.inqBarrier ?? 'None';
+      const noteText = String(payload.note || '').trim();
+      const next = patch(state, payload.id, (b) => ({
+        ...b,
+        inqStatus: status,
+        inqTopics: topics,
+        inqBarrier: barrier,
+        inqDate: payload.date || dayKey(now),
+        ...(status !== 'Not Met' ? { lcd: now } : {}),
+        ...(payload.moveToEnrollment ? { p: 'Livelihood', d: 0 } : {}),
+        ...(noteText ? { note: noteText, nl: [...(b.nl || []), { t: now, x: noteText }].slice(-30) } : {}),
+      }));
+      rec.audit({
+        action: 'beneficiary.field_inquiry_saved',
+        entity: 'beneficiary',
+        entityId: payload.id,
+        prev: { inqStatus: b0.inqStatus || 'Not Met' },
+        next: { inqStatus: status, barrier, topicsCount: topics.length },
+      });
+      rec.event(EVENT.VISIT_COMPLETED, {
+        entity: 'beneficiary',
+        entityId: payload.id,
+        bid: payload.id,
+        data: { status, barrier, topics },
+      });
+      rec.snapshot(next, [payload.id], 'field_inquiry');
       return rec.commit(next);
     }
     case T.ASSIGN_MOBILIZER: {

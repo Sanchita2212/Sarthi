@@ -9,10 +9,11 @@ import { useToast } from '../../hooks/ToastProvider.jsx';
 import { LANGS, STORAGE } from '../../config/constants.js';
 import { loadRaw, saveRaw } from '../../services/storage.js';
 import { useAuth } from '../../auth/AuthProvider.jsx';
+import { defaultHomeForRole } from '../../auth/ProtectedRoute.jsx';
 
 // Layout only. Navigation data is injected (props) so components/ never imports app/.
 export default function AppShell({ groups, phoneNav }) {
-  const { t, lang, setLang } = useT(); const { pathname } = useLocation();
+  const { t, lang, setLang, localizeName } = useT(); const { pathname } = useLocation();
   const [menu, setMenu] = useState(false); const [col, setCol] = useState(false); const [confirmReset, setConfirmReset] = useState(false);
   const [mobileViewport, setMobileViewport] = useState(() => window.matchMedia?.('(max-width: 819px)').matches ?? false);
   const menuTriggerRef = useRef(null); const sidebarRef = useRef(null); const drawerWasOpen = useRef(false);
@@ -23,7 +24,9 @@ export default function AppShell({ groups, phoneNav }) {
   const systemTheme = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   const activeTheme = theme || systemTheme;
   const net = useOnlineStatus(); const { resetDemo } = useStore(); const toast = useToast();
-  const { configured, session } = useAuth();
+  const { configured, session, user, role, signOut } = useAuth();
+  const homePath = defaultHomeForRole(role);
+  const roleLabel = role === 'supervisor' ? t('authRoleSupervisor') : t('authRoleMobilizer');
   const reset = () => { resetDemo(); setConfirmReset(false); toast(t('resetDemoDone')); };
   const closeMenu = useCallback(() => { setMenu(false); menuTriggerRef.current?.focus(); }, []);
   useEffect(() => { setMenu(false); scrollTo(0, 0); }, [pathname]);
@@ -97,24 +100,34 @@ export default function AppShell({ groups, phoneNav }) {
           id="menuBtn"
           type="button"
         ><Icon name={menu ? 'cross' : 'menu'} /></button>
-        <Link className="top-brand" to="/today" aria-label={`${t('brandHome')}: Sarthi — Magic Bus · Mankhurd`}>
+        <Link className="top-brand" to={homePath} aria-label={`${t('brandHome')}: ${t('brandName')} — ${t('brandSubtitle')}`}>
           <span className="top-brand-mark"><Icon name="bus" /></span>
-          <span className="top-brand-copy"><b>Sarthi</b><span>Magic Bus · Mankhurd</span></span>
+          <span className="top-brand-copy"><b>{t('brandName')}</b><span>{t('brandSubtitle')}</span></span>
         </Link>
         <div className="lang-switch" role="group" aria-label={t('languageSelection')} style={{ marginLeft: 'auto' }}>
           {LANGS.map((l) => <button key={l} className={lang === l ? 'on' : ''} onClick={() => setLang(l)}>{{ en: 'EN', hi: 'हिन्दी', mr: 'मराठी' }[l]}</button>)}
         </div>
-        {configured && (
-          <Link className="btn g sm" to={session ? '/account' : '/login'}>
-            {t(session ? 'authAccount' : 'authSignIn')}
+        {configured && session && (
+          <>
+            <Link className="btn g sm" to="/account" title={user?.email || ''}>
+              <span>{user?.name ? `${localizeName(user.name)} (${roleLabel})` : roleLabel}</span>
+            </Link>
+            <button type="button" className="btn g sm" onClick={() => signOut()}>
+              {t('authSignOut')}
+            </button>
+          </>
+        )}
+        {configured && !session && (
+          <Link className="btn g sm" to="/login">
+            {t('authSignIn')}
           </Link>
         )}
       </header>
       {menu && mobileViewport && <button className="menu-backdrop" type="button" aria-label={t('closeNavigation')} onClick={closeMenu} />}
       <aside id="sb" ref={sidebarRef} aria-label={t('mainNavigation')} aria-hidden={mobileViewport && !menu ? 'true' : undefined}>
         <div className="sidebar-head">
-          <Link className="br" to="/today" aria-label={`${t('brandHome')}: Sarthi — Magic Bus · Mankhurd`}>
-            <div className="lg"><Icon name="bus" /></div><div><b>Sarthi</b><span>Magic Bus · Mankhurd</span></div>
+          <Link className="br" to={homePath} aria-label={`${t('brandHome')}: ${t('brandName')} — ${t('brandSubtitle')}`}>
+            <div className="lg"><Icon name="bus" /></div><div><b>{t('brandName')}</b><span>{t('brandSubtitle')}</span></div>
           </Link>
           <button className="sidebar-close" type="button" aria-label={t('closeNavigation')} onClick={closeMenu}><Icon name="cross" /></button>
         </div>
@@ -134,8 +147,8 @@ export default function AppShell({ groups, phoneNav }) {
           <div className="demo-copy"><b>{t('demoMode')}</b><span>{t('demoNotice')}</span></div>
           <button className="demo-reset" onClick={() => setConfirmReset(true)}>{t('resetDemo')}</button>
         </div>
-        {!net.online && <div className="status-banner offline-banner"><span><b>Offline:</b> you can keep working. {net.queued ? `${net.queued} actions queued.` : 'Actions will be queued.'}</span></div>}
-        {net.synced > 0 && <div className="status-banner sync-banner"><span><b>Sync complete:</b> {net.synced} offline action(s) synced.</span></div>}
+        {!net.online && <div className="status-banner offline-banner"><span><b>{t('offlineLabel')}:</b> {net.queued ? t('offlineQueued', { count: net.queued }) : t('offlineReady')}</span></div>}
+        {net.synced > 0 && <div className="status-banner sync-banner"><span><b>{t('syncCompleteLabel')}:</b> {t('syncCompleteCount', { count: net.synced })}</span></div>}
       </div>
       <main className="screen-fade" key={pathname}><Outlet /></main>
       <button

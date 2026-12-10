@@ -5,7 +5,7 @@ export const VISIT_TARGETS = { d: 3, w: 15, m: 60 }; // placeholder targets from
 export const VISIT_PERIOD_DAYS = { d: 1, w: 7, m: 30 };
 export const RISK = { HIGH_MIN: 5, MEDIUM_MIN: 3, LOW_ATTENDANCE_PCT: 50, STALE_CONTACT_DAYS: 10, NOTE_REGEX: /exam|work|job|shift|safety|marriage/i };
 export const ATTENDANCE_WINDOW = 8;
-export const STORAGE = { STATE: 'sarthi_state_v1', LANG: 'sarthi_lang', THEME: 'sarthi_theme', ONBOARDED: 'sarthi_onboarded', QUEUE: 'sarthi_offline_queue', BACKUP_V1: 'sarthi_state_v1_backup', BACKUP_RESET: 'sarthi_state_pre_reset_backup' };
+export const STORAGE = { STATE: 'sarthi_state_v1', LANG: 'sarthi_lang', THEME: 'sarthi_theme', ONBOARDED: 'sarthi_onboarded', QUEUE: 'sarthi_offline_queue', BACKUP_V1: 'sarthi_state_v1_backup', BACKUP_RESET: 'sarthi_state_pre_reset_backup', AUTH_USERS: 'sarthi_auth_users_v1', AUTH_SESSION: 'sarthi_auth_session_v1' };
 export const LANGS = ['en', 'hi', 'mr'];
 export const STATUS = { ACTIVE: 'Active', AT_RISK: 'At risk', REENGAGED: 'Re-engaged', DROPPED: 'Dropped out' };
 

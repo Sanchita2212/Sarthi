@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EmptyState, Field, Modal, ScreenHeader } from '../../components/ui/Kit.jsx';
 import { useStore } from '../../store/StoreProvider.jsx';
 import { useT } from '../../i18n/I18nProvider.jsx';
 import { useToast } from '../../hooks/ToastProvider.jsx';
+import { useAuth } from '../../auth/AuthProvider.jsx';
 import { T } from '../../store/reducer.js';
 import {
   dateInputValue,
@@ -228,10 +230,18 @@ function CancelSessionModal({ session, onClose }) {
 
 export default function PlannerPage() {
   const { state } = useStore();
-  const { t, lang } = useT();
+  const { t, lang, localizeName, localizeCommunity, localizeText } = useT();
+  const { role } = useAuth();
+  const isSupervisor = role === 'supervisor';
+  const [searchParams] = useSearchParams();
   const [view, setView] = useState('calendar');
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
-  const [filters, setFilters] = useState({ community: '', mobilizer: '', format: '', status: '' });
+  const [filters, setFilters] = useState(() => ({
+    community: '',
+    mobilizer: searchParams.get('mob') || '',
+    format: '',
+    status: '',
+  }));
   const [selected, setSelected] = useState(null);
   const [formSession, setFormSession] = useState(null);
   const [outcomeSession, setOutcomeSession] = useState(null);
@@ -240,7 +250,7 @@ export default function PlannerPage() {
 
   const normalizedSessions = useMemo(() => (state.sessions || []).map(normalizeSession), [state.sessions]);
   const filtered = useMemo(() => filterPlannerSessions(normalizedSessions, filters), [normalizedSessions, filters]);
-  const summary = useMemo(() => plannerSummary(normalizedSessions), [normalizedSessions]);
+  const summary = useMemo(() => plannerSummary(isSupervisor && filters.mobilizer !== '' ? filtered : normalizedSessions), [normalizedSessions, filtered, isSupervisor, filters.mobilizer]);
   const formatList = useMemo(() => [...new Set(normalizedSessions.map((session) => session.f).filter(Boolean))].sort(), [normalizedSessions]);
 
   const calendarDays = buildCalendar(month);
@@ -255,10 +265,15 @@ export default function PlannerPage() {
   const openCreate = () => { setFormSession(null); setFormOpen(true); };
   const openEdit = (session) => { setSelected(null); setFormSession(session); setFormOpen(true); };
   const sessionStatusLabel = (session) => t(session.status === 'completed' ? 'plStatusCompleted' : session.status === 'cancelled' ? 'plStatusCancelled' : 'plStatusScheduled');
+  const mobNameOf = (mobId) => localizeName(state.mobilizers.find((item) => item.i === mobId)?.n || '');
 
   return (
     <>
-      <ScreenHeader id="planner" title={t('navPlanner')} />
+      <ScreenHeader
+        id="planner"
+        title={t(isSupervisor ? 'navMobilizerCalendar' : 'navMobilizerPlan')}
+        sub={t(isSupervisor ? 'supCalSub' : 'mobPlanSub')}
+      />
       <div className="status-banner demo-banner" data-testid="planner-demo-indicator">
         <div className="demo-copy"><b>{t('plSyntheticLabel')}</b><span>{t('plSyntheticNotice')}</span></div>
       </div>
@@ -278,25 +293,25 @@ export default function PlannerPage() {
             <button type="button" className={view === 'upcoming' ? 'on' : 'g'} onClick={() => setView('upcoming')}>{t('plUpcomingView')}</button>
             <button type="button" className={view === 'completed' ? 'on' : 'g'} onClick={() => setView('completed')}>{t('plCompletedView')}</button>
           </div>
-          <button type="button" onClick={openCreate}>{t('plCreateSession')}</button>
+          {!isSupervisor && <button type="button" onClick={openCreate}>{t('plCreatePlan')}</button>}
         </div>
         <div className="row planner-filters">
-          <Field label={t('plCommunity')}>
-            <select value={filters.community} onChange={(event) => setFilters((previous) => ({ ...previous, community: event.target.value }))}>
-              <option value="">{t('plAllCommunities')}</option>
-              {Object.entries(state.communities).map(([id, item]) => <option key={id} value={id}>{item.n}</option>)}
-            </select>
-          </Field>
           <Field label={t('plMobilizer')}>
             <select value={filters.mobilizer} onChange={(event) => setFilters((previous) => ({ ...previous, mobilizer: event.target.value }))}>
               <option value="">{t('plAllMobilizers')}</option>
-              {state.mobilizers.map((item) => <option key={item.i} value={item.i}>{item.n}</option>)}
+              {state.mobilizers.map((item) => <option key={item.i} value={item.i}>{localizeName(item.n)}</option>)}
+            </select>
+          </Field>
+          <Field label={t('plCommunity')}>
+            <select value={filters.community} onChange={(event) => setFilters((previous) => ({ ...previous, community: event.target.value }))}>
+              <option value="">{t('plAllCommunities')}</option>
+              {Object.entries(state.communities).map(([id, item]) => <option key={id} value={id}>{localizeCommunity(item.n)}</option>)}
             </select>
           </Field>
           <Field label={t('plFormat')}>
             <select value={filters.format} onChange={(event) => setFilters((previous) => ({ ...previous, format: event.target.value }))}>
               <option value="">{t('plAllFormats')}</option>
-              {formatList.map((item) => <option key={item} value={item}>{item}</option>)}
+              {formatList.map((item) => <option key={item} value={item}>{localizeText(item)}</option>)}
             </select>
           </Field>
           <Field label={t('plStatus')}>
@@ -330,7 +345,7 @@ export default function PlannerPage() {
                   <b>{date.getDate()}</b>
                   {daySessions.slice(0, 3).map((session) => (
                     <button type="button" key={session.sid} className={`planner-calendar-session ${session.status}`} onClick={() => setSelected(session)}>
-                      {session.start} · {session.title}
+                      {session.start} · {isSupervisor ? `${mobNameOf(session.mob)} · ` : ''}{localizeText(session.title)}
                     </button>
                   ))}
                   {daySessions.length > 3 && <small>+{daySessions.length - 3}</small>}
@@ -349,9 +364,9 @@ export default function PlannerPage() {
           ) : (view === 'upcoming' ? upcoming : completed).map((session) => (
             <article className="planner-session-row" key={session.sid}>
               <button type="button" onClick={() => setSelected(session)}>
-                <b>{session.title}</b>
+                <b>{localizeText(session.title)}</b>
                 <span>{new Date(session.w).toLocaleDateString(lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN')} · {session.start}-{session.end}</span>
-                <small>{state.communities[session.c]?.n} · {state.mobilizers.find((item) => item.i === session.mob)?.n}</small>
+                <small>{localizeCommunity(state.communities[session.c]?.n)} · {mobNameOf(session.mob)}</small>
               </button>
               <span className={`badge ${session.status === 'completed' ? 'Low' : session.status === 'cancelled' ? 'Medium' : 'Active'}`}>{sessionStatusLabel(session)}</span>
             </article>
@@ -362,30 +377,32 @@ export default function PlannerPage() {
       {selected && (
         <Modal onClose={() => setSelected(null)} ariaLabel={t('plSessionDetails')}>
           <div className="planner-detail-head">
-            <h2>{selected.title}</h2>
+            <h2>{localizeText(selected.title)}</h2>
             <button type="button" className="g sm" onClick={() => setSelected(null)}>{t('close')}</button>
           </div>
-          <p><b>{t('plCommunity')}:</b> {state.communities[selected.c]?.n}</p>
-          <p><b>{t('plMobilizer')}:</b> {state.mobilizers.find((item) => item.i === selected.mob)?.n}</p>
-          <p><b>{t('plFormat')}:</b> {selected.f}</p>
+          <p><b>{t('plCommunity')}:</b> {localizeCommunity(state.communities[selected.c]?.n)}</p>
+          <p><b>{t('plMobilizer')}:</b> {mobNameOf(selected.mob)}</p>
+          <p><b>{t('plFormat')}:</b> {localizeText(selected.f)}</p>
           <p><b>{t('plDate')}:</b> {new Date(selected.w).toLocaleString(lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN')}</p>
           <p><b>{t('plVenue')}:</b> {selected.venue || t('plNotSpecified')}</p>
           <p><b>{t('plExpectedAttendance')}:</b> {selected.exp ?? 0}</p>
           {selected.status === 'completed' && <p><b>{t('plActualAttendance')}:</b> {(state.sessionOutcomes || []).find((item) => item.sid === selected.sid)?.act ?? selected.act ?? 0}</p>}
           {selected.notes && <p><b>{t('plNotes')}:</b> {selected.notes}</p>}
           {selected.cancelReason && <p><b>{t('plCancelReason')}:</b> {selected.cancelReason}</p>}
-          <div className="demo-confirm-actions">
-            {selected.status === 'scheduled' && (
-              <>
-                <button type="button" className="g" onClick={() => openEdit(selected)}>{t('plEditSession')}</button>
-                <button type="button" className="danger-btn" onClick={() => { setCancelSession(selected); setSelected(null); }}>{t('plCancelSession')}</button>
-                <button type="button" onClick={() => { setOutcomeSession(selected); setSelected(null); }}>{t('plRecordOutcome')}</button>
-              </>
-            )}
-            {selected.status === 'completed' && (
-              <button type="button" onClick={() => { setOutcomeSession(selected); setSelected(null); }}>{t('plCorrectOutcome')}</button>
-            )}
-          </div>
+          {!isSupervisor && (
+            <div className="demo-confirm-actions">
+              {selected.status === 'scheduled' && (
+                <>
+                  <button type="button" className="g" onClick={() => openEdit(selected)}>{t('plEditSession')}</button>
+                  <button type="button" className="danger-btn" onClick={() => { setCancelSession(selected); setSelected(null); }}>{t('plCancelSession')}</button>
+                  <button type="button" onClick={() => { setOutcomeSession(selected); setSelected(null); }}>{t('plRecordOutcome')}</button>
+                </>
+              )}
+              {selected.status === 'completed' && (
+                <button type="button" onClick={() => { setOutcomeSession(selected); setSelected(null); }}>{t('plCorrectOutcome')}</button>
+              )}
+            </div>
+          )}
         </Modal>
       )}
       {formOpen && <SessionForm state={state} session={formSession} onClose={() => setFormOpen(false)} />}

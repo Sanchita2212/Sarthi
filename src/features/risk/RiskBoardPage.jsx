@@ -15,7 +15,7 @@ import { STATUS } from '../../config/constants.js';
 const mobilizerOf = (b, M) => (b.mob != null && M[b.mob]) || M.find((m) => m.c === b.c);
 
 export default function RiskBoardPage() {
-  const { state, dispatch } = useStore(); const { t } = useT(); const toast = useToast(); const [sel, setSel] = useState(null);
+  const { state, dispatch } = useStore(); const { t, localizeName, localizeCommunity, localizeText } = useT(); const toast = useToast(); const [sel, setSel] = useState(null);
   const [category, setCategory] = useState('all'); const [community, setCommunity] = useState(''); const [mobilizer, setMobilizer] = useState('');
   const [query, setQuery] = useState(''); const [searchDraft, setSearchDraft] = useState('');
   const now = Date.now(); const { communities: C, mobilizers: M } = state, B = withFeedbackRisk(state, now); // risk reading includes the capped feedback signal, like the dashboard
@@ -30,16 +30,16 @@ export default function RiskBoardPage() {
       || (category === 'medium' && !b.d && risk.level === 'Medium')
       || (category === 'reengaged' && statusOf(b, now) === STATUS.REENGAGED)
       || (category === 'dropped' && !!b.d);
-    const matchesName = !query || (b.n || '').toLocaleLowerCase().includes(query.toLocaleLowerCase());
+    const matchesName = !query || (b.n || '').toLocaleLowerCase().includes(query.toLocaleLowerCase()) || localizeName(b.n || '').toLocaleLowerCase().includes(query.toLocaleLowerCase());
     return matchesCategory && matchesName && (!community || String(b.c) === community)
       && (!mobilizer || String(mobilizerOf(b, M)?.i ?? '') === mobilizer);
-  }).sort((a, b) => assessRisk(b, now).score - assessRisk(a, now).score), [B, category, community, mobilizer, query, now, M]);
-  const assign = (b, v) => { dispatch(T.ASSIGN_MOBILIZER, { id: b.id, mobilizer: +v }); toast('Assigned locally (demo mode)'); };
+  }).sort((a, b) => assessRisk(b, now).score - assessRisk(a, now).score), [B, category, community, mobilizer, query, now, M, localizeName]);
+  const assign = (b, v) => { dispatch(T.ASSIGN_MOBILIZER, { id: b.id, mobilizer: +v }); toast(t('riskAssignedLocally')); };
   const current = sel != null ? B.find((b) => b.id === sel) : null;
   return (
     <>
       <ScreenHeader id="risk" title={t('navRisk')} />
-      <p className="mut">Early-warning indicators prioritize youth needing proactive mobilizer engagement.</p>
+      <p className="mut">{t('riskSubtitle')}</p>
       <section className="risk-controls card" aria-label={t('riskControls')}>
         <div className="risk-filter-tabs" role="tablist" aria-label={t('riskCategories')}>
           {categories.map(([value, key]) => <button
@@ -59,13 +59,13 @@ export default function RiskBoardPage() {
           <label>{t('riskCommunityFilter')}
             <select value={community} onChange={(e) => setCommunity(e.target.value)}>
               <option value="">{t('riskAllCommunities')}</option>
-              {Object.entries(C).map(([id, c]) => <option key={id} value={id}>{c.n}</option>)}
+              {Object.entries(C).map(([id, c]) => <option key={id} value={id}>{localizeCommunity(c.n)}</option>)}
             </select>
           </label>
           <label>{t('riskMobilizerFilter')}
             <select value={mobilizer} onChange={(e) => setMobilizer(e.target.value)}>
               <option value="">{t('riskAllMobilizers')}</option>
-              {M.map((m) => <option key={m.i} value={String(m.i)}>{m.n}</option>)}
+              {M.map((m) => <option key={m.i} value={String(m.i)}>{localizeName(m.n)}</option>)}
             </select>
           </label>
         </div>
@@ -77,25 +77,25 @@ export default function RiskBoardPage() {
           const riskClass = !b.d && r.level === 'High' ? 'high-risk-highlight' : '';
           return <article key={b.id} className={`card risk-person-card ${riskClass}`} data-testid="risk-person-card" data-risk-level={b.d ? 'Dropped' : r.level}>
             <div className="risk-person-heading">
-              <div><h3>{b.n}</h3><span className="mut">{C[b.c]?.n ?? b.c} · {m?.n ?? t('riskNoMobilizer')}</span></div>
+              <div><h3>{localizeName(b.n)}</h3><span className="mut">{localizeCommunity(C[b.c]?.n ?? b.c)} · {m ? localizeName(m.n) : t('riskNoMobilizer')}</span></div>
               <span className={`badge ${b.d ? 'Dropped' : r.level}`}>{t(b.d ? 'droppedOut' : r.level === 'High' ? 'highRisk' : r.level === 'Medium' ? 'medRisk' : 'lowRisk')} · {t('riskScore', { score: r.score })}</span>
             </div>
             <div className="risk-reasons">
               <b>{r.reasons.length ? t('riskWhy') : t('riskNoIndicators')}</b>
-              {r.reasons.length > 0 && <ul>{r.reasons.map((reason) => <li key={reason}><Icon name="alertTriangle" />{reason}</li>)}</ul>}
+              {r.reasons.length > 0 && <ul>{r.reasons.map((reason) => <li key={reason}><Icon name="alertTriangle" />{localizeText(reason)}</li>)}</ul>}
             </div>
             <button className="g sm" onClick={() => setSel(b.id)}><Icon name="users" /> {t('riskTakeAction')}</button>
           </article>;
         })}
       </div> : <EmptyState icon="checkCircle" title={t('riskNoMatches')}>{t('riskNoMatchesHint')}</EmptyState>}
-      {current && <Modal onClose={() => setSel(null)} ariaLabel={current.n}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><h2 style={{ margin: 0 }}>{current.n}</h2><button className="g sm" onClick={() => setSel(null)} aria-label={t('fuClose')}><Icon name="cross" /></button></div>
+      {current && <Modal onClose={() => setSel(null)} ariaLabel={localizeName(current.n)}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}><h2 style={{ margin: 0 }}>{localizeName(current.n)}</h2><button className="g sm" onClick={() => setSel(null)} aria-label={t('fuClose')}><Icon name="cross" /></button></div>
         <div style={{ marginBottom: 10 }}><StatusBadge status={statusOf(current, now)} /> <RiskBadge level={assessRisk(current, now).level} /></div>
-        <p><b>{t('riskWhy')}</b></p><p className="mut">{assessRisk(current, now).reasons.join('; ') || t('riskNoIndicators')}</p>
+        <p><b>{t('riskWhy')}</b></p><p className="mut">{assessRisk(current, now).reasons.map((x) => localizeText(x)).join('; ') || t('riskNoIndicators')}</p>
         <Link className="btn" style={{ width: '100%', margin: '12px 0 8px' }} to={`/messages?b=${current.id}`}><Icon name="chat" /> {t('btnMessage')}</Link>
         <Link className="btn g" style={{ width: '100%', margin: '0 0 8px' }} to={`/followups?b=${current.id}`}><Icon name="calendar" /> {t('fuNew')}</Link>
         <label>{t('riskAssignedMobilizer')}</label>
-        <select value={mobilizerOf(current, M)?.i ?? 0} onChange={(e) => assign(current, e.target.value)}>{M.map((m) => <option key={m.i} value={m.i}>{m.n}</option>)}</select>
+        <select value={mobilizerOf(current, M)?.i ?? 0} onChange={(e) => assign(current, e.target.value)}>{M.map((m) => <option key={m.i} value={m.i}>{localizeName(m.n)}</option>)}</select>
       </Modal>}
     </>
   );
